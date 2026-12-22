@@ -1,0 +1,12 @@
+{
+  "cells": 3060,
+  "controlled_designs": 15640,
+  "controlled_max_mapping_error": 6.328271240363392e-15,
+  "null_detection_range": [
+    0.024,
+    0.08266666666666667
+  ],
+  "statsmodels_max_detection_difference": 0.0,
+  "mapping_rmse_pe": 0.00599979543642135,
+  "mapping_rmse_valence": 0.011241596415974539
+}

@@ -1,0 +1,5 @@
+fitting_method,analysis_role,model,n_sessions,n_retained_trials,raw_pooled_valence_signed_PE_correlation,raw_pooled_VIF,fixed_effects_relevant_within_session_correlation,fixed_effects_relevant_VIF,VIF_classification,standardized_within_session_design_condition_number
+hierarchical,primary_study1_untreated,one_rate,70,15747,-0.9006196072689691,5.2942456213572004,-0.903376182148604,5.437398661564739,high,19.698830210538144
+hierarchical,primary_study1_untreated,dual_rate,70,15747,-0.9265186554941398,7.0639836770079,-0.9518630122201923,10.643188534422293,severe,40.54809206485033
+hierarchical,confirmation_study2_placebo,one_rate,23,3565,-0.9806844867130314,26.138366697546818,-0.9824587493497582,28.75645100652717,severe,113.01695579627123
+hierarchical,confirmation_study2_placebo,dual_rate,23,3565,-0.9400207761255731,8.593949104511962,-0.9577157640681907,12.080137420214909,severe,46.2989509193294

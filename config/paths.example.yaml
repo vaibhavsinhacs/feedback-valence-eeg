@@ -1,0 +1,59 @@
+# Local file locations. Copy this file to config/paths.yaml and edit the values.
+# Relative paths are resolved against the repository root; "~" is expanded.
+
+datasets:
+  # BIDS root of OpenNeuro ds003474, version 1.1.0
+  ds003474: /path/to/ds003474
+  # BIDS root of OpenNeuro ds004532, version 1.2.0
+  ds004532: /path/to/ds004532
+
+# Derived files written by the workflow (trial tables, fits, epochs, features)
+derived: /path/to/derived
+
+# Preprocessed epoch files (MNE .fif; about 13 GB for ds003474), one folder per dataset
+epochs: /path/to/epochs
+
+# Derived trial tables read by the analysis steps
+tables:
+  # ds003474: one row per learning-phase feedback trial, with regressors, FCz theta and symptom scores
+  ds003474_trials: /path/to/derived/ds003474/analysis_trials.parquet
+  # ds003474: single-trial P3-minus-N2, reward positivity and delta features, aligned with ds003474_trials
+  ds003474_erp_features: /path/to/derived/ds003474/erp_delta_features.parquet
+  # ds003474: learning-phase choices used for model fitting (one row per trial)
+  ds003474_training_trials: /path/to/derived/ds003474/training_trials.csv
+  # ds003474: one row per retained EEG epoch with single-trial FCz theta (pooled-baseline, within-trial and unbaselined dB)
+  ds003474_fcz_theta: /path/to/derived/ds003474/fcz_theta_trials.parquet
+  # ds003474: trialwise latents (chosen value, signed PE) of each fitted Q-learning model for all learning trials (tables/05)
+  ds003474_rl_latents: /path/to/derived/ds003474/behavior_latents.parquet
+  # ds003474: fitted Q-learning parameters per participant and model
+  ds003474_behavior_fits: /path/to/derived/ds003474/behavior_fits.csv
+  # ds003474: learning trials with the latents and valence-conditioned PE regressors of the regressor model
+  ds003474_trial_regressors: /path/to/derived/ds003474/trial_regressors.parquet
+  # ds003474: PE magnitude support by valence and fit columns, one row per participant
+  ds003474_pe_support: /path/to/derived/ds003474/pe_support.csv
+  # ds003474: behavioural summary per participant (training accuracy and test-phase accuracies)
+  ds003474_behavior_summary: /path/to/derived/ds003474/behavior_summary.parquet
+  # ds003474: trialwise time-frequency features of the elevated-BDI trials (cluster, band and 62-channel theta, dB)
+  ds003474_tf_features: /path/to/derived/ds003474/tf_features.parquet
+  # ds003474: channel quality per participant and channel (bad-channel flags; written by tables/07)
+  ds003474_channel_quality: /path/to/derived/ds003474/preprocessing/channels.csv
+  # ds003474: participant table with questionnaire scores
+  ds003474_participants: /path/to/derived/ds003474/participants.csv
+  # ds003474: transfer-phase choices
+  ds003474_test_behavior: /path/to/derived/ds003474/test_behavior_trials.parquet
+  # ds004532: one row per retained feedback trial with valence and FCz theta
+  ds004532_trials: /path/to/derived/ds004532/trials.csv
+  # ds004532: retained feedback trials with FCz theta and one- and dual-rate signed PE (within-session standardized)
+  ds004532_model_trials: /path/to/derived/ds004532/model_trials.csv
+  # ds004532: recordings whose training events are reconstructed (analysis_role, participant_id, session_id)
+  ds004532_event_sessions: /path/to/derived/ds004532/event_sessions.csv
+  # ds004532: retained EEG feedback trials (analysis_role, participant_id, session_id, pooled_event_index,
+  # feedback_onset_s, feedback_marker, feedback_valence)
+  ds004532_retained_trials: /path/to/derived/ds004532/retained_trial_labels.csv
+  # ds004532 Study 1: participants with BIS and BDI totals (participant_id, BIS, BDI)
+  ds004532_trait_participants: /path/to/derived/ds004532/trait_participants.csv
+  # ds004532: supporting spatial, temporal and spectral trial features
+  ds004532_feature_trials: /path/to/derived/ds004532/feature_trials.parquet
+
+# Analysis outputs (tables, figures, macro file)
+results: results

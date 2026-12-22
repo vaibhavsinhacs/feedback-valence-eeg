@@ -1,0 +1,12 @@
+quantity,primary,study1,study2
+Recordings processed,122,77,25
+Feedback events entering QC,"27,998","17,909","3,959"
+Epochs constructed,"27,997","17,909","3,959"
+Epochs rejected by artifact screening,686,"1,917",298
+Additional post-ICA dropout epochs,8,--,--
+Final QC-retained epochs,"27,303","15,992","3,661"
+Retained feedback events (%),97.5,89.3,92.5
+Recordings with flagged scalp channels,42,14,9
+Total flagged scalp channels,56,31,14
+FCz channel-quality indicators,1,0,0
+ICA components removed,220,--,--

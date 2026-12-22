@@ -1,0 +1,7 @@
+fitting_method,visit,analysis_role,scenario,correct_population_model,correct_model_selection_rate,valence_only_selection_rate,signed_PE_only_selection_rate,joint_selection_rate
+hierarchical,study2_placebo_label,confirmation_study2_placebo,joint_equal,joint,0.997,0.001,0.002,0.997
+hierarchical,study2_placebo_label,confirmation_study2_placebo,signed_PE_only,signed_PE_only,0.998,0.001,0.998,0.001
+hierarchical,study2_placebo_label,confirmation_study2_placebo,valence_only,valence_only,0.994,0.994,0.003,0.003
+hierarchical,study2_placebo_label,primary_study1_untreated,joint_equal,joint,1.0,0.0,0.0,1.0
+hierarchical,study2_placebo_label,primary_study1_untreated,signed_PE_only,signed_PE_only,0.998,0.0,0.998,0.002
+hierarchical,study2_placebo_label,primary_study1_untreated,valence_only,valence_only,1.0,1.0,0.0,0.0

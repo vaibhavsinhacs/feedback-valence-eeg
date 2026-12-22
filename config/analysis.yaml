@@ -1,0 +1,1310 @@
+# Analysis parameters and random seeds. Every value used by the workflow is set here.
+# Seeds sit in the section of the analysis that uses them.
+# Sections are filled in as the corresponding analyses are added.
+
+# Dataset-specific settings: cohorts, sessions, task phases
+datasets:
+  ds003474:
+    # Participants analysed for marker reliability: BDI-II total of at least 13
+    reliability_sample:
+      score_column: bdi_total
+      minimum_score: 13
+    # Participants of the symptom and identifiability analyses: complete symptom scores and BDI-II >= 13
+    symptom_sample:
+      complete_column: has_complete_symptoms
+      score_column: bdi_total
+      minimum_score: 13
+    # Participant table built from participants.tsv
+    participants:
+      # BDI-II bands: low <= low_max, elevated >= elevated_min, intermediate in between
+      bdi_bands: {low_max: 7, elevated_min: 13}
+      sex_labels: {1: female, 2: male}
+      source_label: openneuro_participants_tsv
+      expected_participants: 122
+      expected_band_counts: {low: 75, intermediate: 0, elevated: 46, missing: 1}
+  ds004532:
+    # Recording census, event integrity and session cohorts (session drug from participants.tsv)
+    recordings:
+      files:
+        study1_questionnaires: code/CC_Quex.mat
+        study2_questionnaires: code/Resources for All Drug Subjs/Drug Study Quex.xlsx
+        notes: code/NSF_Metadata.xlsx
+      study2_id_range: [306, 335]
+      study2_renames: {BAS_Total: BAS, BDI_Anh: Anh, BDI_Mel: Mel}
+      study1_label: Study 1
+      study2_label: Study 2
+      # Study 1 participants with Original_ID of at least this value received placebo in the drug study
+      study1_drug_study_min_id: 300
+      drug_aliases: {placebo: [placebo, plac, p], cabergoline: [cab, cabergoline, drug]}
+      labels:
+        study1_untreated: study1_untreated
+        study1_early_placebo: study1_early_placebo
+        early_placebo_condition: early_placebo
+        study2_placebo: study2_placebo
+        study2_cabergoline: study2_cabergoline
+        study2_unknown: study2_unknown_condition
+      # analysis role -> census cohort whose event-valid sessions it uses
+      analysis_cohorts: {primary_study1_untreated: study1_untreated, confirmation_study2_placebo: study2_placebo}
+      # Trait cohort: Study 1 untreated sessions with both scores
+      trait_cohort: {analysis_role: primary_study1_untreated, traits: [BDI, BIS]}
+      expected_counts:
+        participants: 110
+        recordings: 137
+        integrity_exclusions: 5
+        primary_study1_untreated: 77
+        confirmation_study2_placebo: 25
+        trait_cohort: 75
+    cohorts: [primary_study1_untreated, confirmation_study2_placebo]
+    cohort_column: analysis_role
+    # Within-session trial order
+    trial_order_column: pooled_event_index
+
+# Event decoding: feedback markers, trial reconstruction, exclusions
+events:
+  # ds003474: "Train Stim: X Y" / "Test Stim: X Y", response and feedback labels, STATUS events
+  ds003474:
+    stimulus_pattern: '^(Train|Test) Stim: ([A-F]) ([A-F])$'
+    phase_labels: {Train: training, Test: test}
+    response_labels: {Left response: left, Right response: right}
+    feedback_labels:
+      'Feedback: Correct': {valence: positive, reward: 1}
+      'Feedback: Incorrect': {valence: negative, reward: 0}
+    status_label: STATUS
+    # Symbol chosen by each response side: position in the stimulus label (1 = first, 2 = second)
+    response_choice: {left: 2, right: 1}
+    reward_probabilities: {A: 0.80, B: 0.20, C: 0.70, D: 0.30, E: 0.60, F: 0.40}
+    participant_source: openneuro_participants_tsv
+    trial_source: openneuro_bids_events_tsv
+    expected_counts:
+      participants: 122
+      trials: 42690
+      training_trials: 28163
+      test_trials: 14527
+      usable_for_rl: 27998
+      test_with_response: 14464
+      test_mixed_sides: 7
+      usable_for_test_behavior: 14457
+      training_without_feedback: 150
+      training_multiple_feedback: 21
+      feedback_before_response: 1
+  # ds004532 training phase: "Trn Stim: XY", "Trn Resp: side,correctness", then a feedback marker
+  ds004532:
+    task: PST
+    valid_pairs: [AB, BA, CD, DC, EF, FE]
+    # More often rewarded symbol of each pair
+    optimal_symbols: [A, C, E]
+    markers: {no_response: 7, positive: 8, negative: 9}
+
+# Behavioral model fitting: Q-learning variants, parameter bounds, optimizer, starts
+behavior:
+  initial_value: 0.5
+  # Choice probabilities are clipped to [eps, 1 - eps]
+  probability_epsilon: 1.0e-12
+  # beta = softplus(theta) + beta_floor; inverse softplus is linear above the threshold
+  beta_floor: 1.0e-8
+  softplus_linear_threshold: 50.0
+  fit:
+    n_starts: 10
+    # Start 0 is central; further starts: learning rates uniform, beta log-uniform
+    starts:
+      central: {alpha: 0.5, beta: 1.0}
+      alpha_range: [0.02, 0.98]
+      beta_range: [0.10, 20.0]
+    nelder_mead: {maxiter: 10000, maxfev: 20000, xatol: 1.0e-8, fatol: 1.0e-8, disp: false, adaptive: false}
+    # Reported start: best successful start within this distance of the lowest negative log likelihood
+    successful_tolerance: 1.0e-4
+  # Simulation from the empirical fits and refit (one simulated sequence per participant)
+  recovery:
+    model: separate_rate
+    # simulation seed = base_seed + 10 x participant number + 1; fit seed = ... + 2
+    base_seed: 20260830400
+    reward_probabilities: [0.80, 0.20, 0.70, 0.30, 0.60, 0.40]
+    near_optimal_tolerance: 1.0e-4
+    expected_participants: 122
+    groups: {score_column: bdi_total, control_max: 7, elevated_min: 13}
+
+# Multistart fitting of the Q-learning choice model (fbeeg.choice_fit), shared by both datasets
+choice_fit:
+  initial_value: 0.5
+  probability_epsilon: 1.0e-12
+  # Starts whose final objective is within this distance of the selected one count as reaching it
+  near_optimal_tolerance: 1.0e-4
+  # Descriptive fit flags. A learning rate is at a bound when it is <= alpha_low or >= alpha_high
+  # (practical_alpha_low, practical_alpha_high); beta >= beta_high marks near-deterministic choice.
+  # The flags select no participants; design quality is judged by residual PE support and condition number.
+  boundary_flags: {alpha_low: 0.001, alpha_high: 0.999, beta_high: 20.0}
+  starts:
+    alpha_range: [0.02, 0.98]
+    beta_range: [0.10, 20.0]
+    central: {alpha: 0.5, beta: 1.0}
+    grid:
+      one_rate: {alpha: [0.05, 0.25, 0.60, 0.90], beta: [0.20, 2.00, 10.00]}
+      separate_rate: {alpha_positive: [0.10, 0.50, 0.90], alpha_negative: [0.10, 0.50, 0.90], beta: [0.50, 5.00]}
+  procedures:
+    # Maximum likelihood within box bounds from 100 random starts
+    bounded_ml:
+      method: bounded_ml
+      likelihood: logistic
+      bounds: {alpha: [0.001, 0.999], beta: [0.01, 20.0]}
+      lbfgsb: {maxiter: 2000, ftol: 1.0e-12, gtol: 1.0e-8}
+      start_scheme: uniform
+      n_generated_starts: 100
+    # Maximum a posteriori: alpha ~ Beta(1.1, 1.1), beta ~ Gamma(shape 1.2, scale 5) (Daw 2011)
+    map:
+      method: map
+      likelihood: logistic
+      bounds: {alpha: [1.0e-6, 0.999999], beta: [1.0e-3, 100.0]}
+      prior: {alpha_beta: [1.1, 1.1], beta_gamma: {shape: 1.2, scale: 5.0}}
+      lbfgsb: {maxiter: 2000, ftol: 1.0e-12, gtol: 1.0e-8}
+      start_scheme: uniform
+      n_generated_starts: 100
+    # Maximum likelihood within box bounds from the fixed start grid
+    grid_bounded_ml:
+      method: bounded_ml
+      likelihood: logistic
+      bounds: {alpha: [0.001, 0.999], beta: [0.01, 20.0]}
+      lbfgsb: {maxiter: 2000, ftol: 1.0e-12}
+      start_scheme: grid
+      n_generated_starts: 0
+    # Maximum likelihood on unconstrained coordinates (logit alpha, inverse softplus of beta) by Nelder-Mead.
+    # A single fit (fbeeg.choice_fit; workflows 28-31): any supplied starts, then the central start and nine
+    # random starts. tables/06 fits ds003474 in the stages below (fbeeg.staged_fit), ten starts per participant,
+    # model and stage, seeded starts from default_rng(seed_base + 10 x participant number + model_index).
+    unconstrained_ml: &unconstrained_ml
+      method: unconstrained_ml
+      likelihood: clipped_logistic
+      nelder_mead: {maxiter: 10000, maxfev: 20000, xatol: 1.0e-8, fatol: 1.0e-8, disp: false, adaptive: false}
+      beta_floor: 1.0e-8
+      softplus_linear_threshold: 50.0
+      start_epsilon: 1.0e-10
+      start_scheme: central_then_uniform
+      n_generated_starts: 10
+      successful_tolerance: 1.0e-4
+      stages:
+        n_starts: 10
+        model_index: {one_rate: 0, separate_rate: 1}
+        # initial: central start and nine seeded starts; second: preceding solution, central start and seeded
+        # starts (dual rate: also the stage's one-rate solution); final: as second, the dual-rate model also
+        # from the grid fit below
+        order:
+          - {name: initial, seed_base: 20263000}
+          - {name: second, seed_base: 20273000}
+          - {name: final, seed_base: 20274000, grid_start: true}
+        # Dual-rate grid fit: L-BFGS-B (numerical gradient) on (logit alpha+, logit alpha-, inverse softplus beta)
+        # from every grid point; beta = softplus + beta_offset; starts clipped to [start_clip, 1 - start_clip]
+        grid_fit:
+          initial_value: 0.5
+          probability_epsilon: 1.0e-12
+          beta_offset: 1.0e-6
+          inverse_softplus_floor: 1.0e-8
+          softplus_linear_threshold: 50.0
+          start_clip: 1.0e-4
+          invalid_objective: 1.0e+12
+          lbfgsb: {maxiter: 1000, ftol: 1.0e-10, gtol: 1.0e-7}
+          grid:
+            alpha_positive: [0.02, 0.05, 0.10, 0.25, 0.50, 0.80]
+            alpha_negative: [0.01, 0.03, 0.06, 0.15, 0.30, 0.60]
+            beta: [0.5, 1.0, 2.0, 5.0, 10.0]
+    # The initial stage of unconstrained_ml alone
+    unconstrained_ml_initial_stage:
+      <<: *unconstrained_ml
+      stages:
+        n_starts: 10
+        model_index: {one_rate: 0, separate_rate: 1}
+        order:
+          - {name: initial, seed_base: 20263000}
+    # Empirical-Bayes hierarchical fit (fbeeg.hierarchical_fit): Gaussian prior with diagonal covariance on
+    # phi = (logit alpha..., log beta), one prior per group of units, fitted by EM with a Laplace E-step;
+    # initialised from bounded-ML estimates clipped to initial_bounds. Random starts as for map, mapped to phi;
+    # E-step stage s draws from default_rng(SeedSequence([seed, unit number, model code, s])), the final step
+    # uses stage code final_stage_code
+    hierarchical:
+      method: hierarchical
+      likelihood: logistic
+      # fits that initialise the prior (and set the reference bounds of the near-bound flags)
+      initial_procedure: bounded_ml
+      initial_bounds: {alpha: [0.001, 0.999], beta: [0.01, 20.0]}
+      phi_bounds: [-25.0, 25.0]
+      lbfgsb: {maxiter: 2000, ftol: 1.0e-12, gtol: 1.0e-8}
+      start_scheme: uniform
+      n_generated_starts: 100
+      n_intermediate_starts: 10
+      final_stage_code: 999
+      hessian_step: 1.0e-4
+      em: {max_iterations: 200, mu_tolerance: 1.0e-4, log_sigma_tolerance: 1.0e-4, evidence_tolerance: 1.0e-3, sigma2_floor: 1.0e-8}
+  # Per dataset: the procedure whose fits feed the trial tables, the procedures fitted for comparison,
+  # and the random-start seed: default_rng(SeedSequence([seed, unit number, model code])),
+  # model codes one_rate 1, separate_rate 2
+  model_codes: {one_rate: 1, separate_rate: 2}
+  datasets:
+    # hierarchical: empirical-Bayes fit, initialised from bounded_ml; the other procedures are selectable
+    # with --procedure(s) (unconstrained_ml and grid_bounded_ml are the per-dataset unconstrained and grid fits)
+    ds003474: {procedure: hierarchical, compare: [unconstrained_ml, unconstrained_ml_initial_stage, bounded_ml, map], seed: 20261213}
+    ds004532: {procedure: hierarchical, compare: [grid_bounded_ml, bounded_ml, map], seed: 20261215}
+
+# Trialwise regressors: prediction errors, valence, residual support
+regressors:
+  # Fitted model whose latents give the trial regressors
+  model: separate_rate
+  trial_keys: [participant_id, trial_number_phase]
+  # A valence's PE magnitude has practically low variance when its SD is at most this; degenerate at the exact threshold
+  practical_sd_threshold: 1.0e-6
+  exact_sd_threshold: 1.0e-12
+  # Fit columns appended to the PE support table (those present in the fit table, in this order)
+  support_fit_columns: [log_likelihood, negative_log_likelihood, aic, alpha_positive, alpha_negative, beta,
+                        practical_alpha_low, practical_alpha_high, practical_beta_high, any_practical_boundary,
+                        best_start_role, best_optimizer_success, selected_optimizer_success, selected_start_index,
+                        selected_start_role, selected_optimizer_message, fit_endpoint_retained, fit_endpoint_reason,
+                        n_near_optimal_endpoints, same_boundary_signature, boundary_signature, near_optimal_nll_range,
+                        minimum_pairwise_signed_pe_spearman, maximum_pairwise_signed_pe_difference]
+  # Fit columns also copied to every trial row (those present, after the PE support columns)
+  trial_fit_columns: [alpha_positive, alpha_negative, beta, practical_alpha_low, practical_alpha_high, practical_beta_high,
+                      any_practical_boundary, best_start_role, best_optimizer_success, fit_endpoint_retained, fit_endpoint_reason]
+  checks:
+    design_predictors: [feedback_negative, positive_pe_within_participant_valence_centered, negative_pe_within_participant_valence_centered]
+    limits: {centred_sum: 1.0e-10, condition_number: 1.01, predictor_correlation: 1.0e-10}
+
+# ds003474 trial-level analysis table: regressors joined with FCz theta, participant symptom scores, within-participant z
+analysis_table:
+  # columns in both the regressor and the theta table; must be equal on every joined trial
+  shared_columns: [feedback_onset_sec, feedback_valence, reward, feedback_negative]
+  symptoms:
+    bdi_column: bdi_total
+    stai_column: stai_trait_total
+    # output column names (group bands from datasets.ds003474.participants.bdi_bands)
+    columns: {group: bdi_group, complete: has_complete_symptoms, bdi_z: bdi_z_complete_cases, stai_z: stai_z_complete_cases,
+              stai_residual: stai_resid_bdi_raw, stai_residual_z: stai_resid_bdi_z_complete_cases}
+  within_participant_z: [response_time_sec, trial_number_phase, signed_pe_raw, fcz_theta_pooled_db,
+                         fcz_theta_trial_baseline_db, fcz_theta_log_power_db]
+
+# EEG preprocessing: filters, reference, bad channels, ICA, epochs, rejection
+preprocessing:
+  ds003474:
+    # channel names after upper-casing and removing spaces, hyphens and underscores
+    required_channels: [FCZ, M1, M2, HEOG, VEOG]
+    eog_channels: [HEOG, VEOG]
+    ecg_channels: [EKG, ECG]
+    drop_channels: [CB1, CB2, EKG, ECG]
+    reference_channels: [M1, M2]
+    # template positions (MNE); the dataset's electrode file is not used
+    montage: standard_1020
+    n_scalp_channels: 60
+    sampling_frequency_hz: 500.0
+    notch_hz: [60.0]
+    # zero-phase FIR (firwin), EEG and EOG channels
+    band_hz: [0.5, 100.0]
+    epoch_s: [-2.0, 2.0]
+    event_codes: {negative: 1, positive: 2}
+    # within-participant z across scalp channels; amplitude metrics not used for these channels
+    bad_channel_z: 3.0
+    frontopolar_channels: [FP1, FPZ, FP2]
+    interpolation_mode: accurate
+    # within-participant z across epochs, after interpolation and re-referencing
+    bad_epoch_z: 3.0
+    ica:
+      high_pass_hz: 1.0
+      n_components: 0.99
+      method: fastica
+      random_state: 97
+      eog_threshold: 3.0
+    # participant-level quality flags carried in the epoch metadata
+    flags: {bad_channels_above: 6, ica_components_above: 3}
+    # file name of the saved epochs: <participant_id><epoch_file_suffix>
+    epoch_file_suffix: _task-ProbabilisticSelection_feedback-epo.fif
+    # signal dropout after ICA: median over scalp channels of channel peak-to-peak below threshold in either window
+    dropout: {baseline_s: [-0.3, -0.2], measurement_s: [0.2, 0.4], threshold_uv: 5.0}
+
+  ds004532:
+    # channels whose upper-case name is one of these are typed EOG; exactly one per recording
+    eog_names: [EOG, EOG1, EOG2, VEOG, HEOG, VEO, HEO, EXG1, EXG2, EXG3, EXG4]
+    n_eog_channels: 1
+    n_eeg_channels: 63
+    # template positions (MNE); the dataset's electrode positions are not used
+    montage: standard_1005
+    # IIR Butterworth notch and band-pass (zero phase) on EEG and EOG; detection copy for bad channels, analysis copy for epochs
+    notch_hz: 60.0
+    iir_order: 4
+    detection_band_hz: [1.0, 40.0]
+    analysis_band_hz: [0.5, 40.0]
+    # robust z across EEG channels of log MAD and log percentile range, on data decimated to about target_rate_hz
+    bad_channels: {target_rate_hz: 125.0, robust_z: 4.0, flat_difference_uv: 1.0e-4, flat_fraction: 0.05,
+                   range_percentiles: [0.5, 99.5], max_interpolated: 10}
+    interpolation_mode: accurate
+    # events-file rows whose trial_type starts with feedback_prefix; marker = last integer of value
+    feedback_prefix: "FB:"
+    feedback_markers: {positive: 8, negative: 9}
+    epoch_s: [-2.0, 2.0]
+    rejection_s: [-0.8, 1.0]
+    erp_epoch_s: [-0.8, 1.0]
+    # peak-to-peak (microvolts) of the maximum EEG channel and of the primary channel; robust z of log EOG peak-to-peak
+    rejection: {channel: FCz, eeg_ptp_uv: 300.0, channel_ptp_uv: 150.0, eog_log_ptp_robust_z: 4.0}
+    # file name of the saved epochs: <participant>_<session><epoch_file_suffix>
+    epoch_file_suffix: _task-PST_feedback-epo.fif
+    # a session is eligible at level n when it retains at least n positive and n negative feedback epochs;
+    # epoch and event onsets must agree within onset_atol seconds
+    eligibility: {measurement_min: 30, reliability_min: 40, fixed_counts: [20, 40, 60], onset_atol: 1.0e-9}
+# Time-frequency features: Morlet wavelets, frequency bands, time windows, baseline
+timefreq:
+  # logarithmic frequency grid logspace(log10_hz[0], log10_hz[1], n) Hz with logspace(log10 3, log10 10, n) cycles
+  grid: {log10_hz: [0.01, 1.7], n_frequencies: 50, cycles: [3.0, 10.0]}
+  # ds003474 single-trial FCz theta: grid frequencies in [4, 8] Hz (8 frequencies, 4.27-7.45 Hz)
+  fcz_theta:
+    channel: FCZ
+    band_hz: [4.0, 8.0]
+    baseline_s: [-0.3, -0.2]
+    window_s: [0.2, 0.4]
+  # ds004532 single-trial FCz theta: the same 8 grid frequencies and window; baseline pooled over the session's retained
+  # epochs; z within session (sample SD)
+  external_fcz_theta:
+    channel: FCz
+    band_hz: [4.0, 8.0]
+    baseline_s: [-0.3, -0.2]
+    window_s: [0.2, 0.4]
+  # ds003474 single-trial FCz delta: grid frequencies in [2, 3] Hz (5 frequencies, 2.09-2.87 Hz), pooled-baseline dB
+  fcz_delta:
+    channel: FCZ
+    band_hz: [2.0, 3.0]
+    baseline_s: [-0.3, -0.2]
+    window_s: [0.2, 0.4]
+  # ds003474 elevated-BDI group: theta topography (all EEG channels, mastoids included) and frontocentral
+  # time-frequency features; pooled-baseline dB; power decimated by 4 except the exact reference-channel theta
+  topography_cluster:
+    reference_channel: FCZ
+    cluster_channels: [FZ, FCZ, CZ, FC1, FC2, C1, C2]
+    theta_band_hz: [4.0, 8.0]
+    max_hz: 20.0
+    decimation: 4
+    cycle_safety_factor: 0.95
+    baseline_s: [-0.3, -0.2]
+    primary_window_s: [0.2, 0.4]
+    temporal_windows: {early_000_200: [0.0, 0.2], primary_200_400: [0.2, 0.4], late_400_600: [0.4, 0.6]}
+    bands: {delta_1_4: [1.0, 4.0], theta_4_8: [4.0, 8.0], alpha_8_12: [8.0, 12.0], beta_13_20: [13.0, 20.0]}
+    # half-open time bins [start, stop] in steps of step seconds
+    time_bin_edges_s: [0.0, 0.6, 0.05]
+  # ds004532 measurement-eligible sessions: frontocentral and posterior theta (topography of the cluster channels),
+  # frontocentral time-frequency features; pooled-baseline dB over the session's retained epochs; z within session
+  external_cluster_features:
+    reference_channel: FCZ
+    cluster_channels: [FZ, FCZ, CZ, FC1, FC2, C1, C2]
+    posterior_channels: [P3, P4, P7, P8, PO3, PO4, O1, O2]
+    theta_band_hz: [4.0, 8.0]
+    max_hz: 20.0
+    decimation: 4
+    cycle_safety_factor: 0.95
+    baseline_s: [-0.3, -0.2]
+    primary_window_s: [0.2, 0.4]
+    temporal_windows: {early_000_200: [0.0, 0.2], primary_200_400: [0.2, 0.4], late_400_600: [0.4, 0.6]}
+    bands: {delta_1_4: [1.0, 4.0], theta_4_8: [4.0, 8.0], alpha_8_12: [8.0, 12.0], beta_13_20: [13.0, 20.0]}
+
+# Event-related potential features: P3-minus-N2, reward positivity
+erp:
+  # ds003474 FCz: 20 Hz zero-phase FIR low-pass, baseline -0.2 to 0 s, window means (microvolts)
+  channel: FCZ
+  low_pass_hz: 20.0
+  baseline_s: [-0.2, 0.0]
+  n2_s: [0.25, 0.30]
+  p3_s: [0.35, 0.40]
+  rewp_s: [0.25, 0.35]
+
+# Split-half reliability of participant markers (ds003474)
+reliability:
+  # Trial order used to rank trials before splitting (stable sort)
+  trial_sort_keys: [participant_id, trial_number_phase, event_sample, trial_id]
+  behavior_sort_keys: [participant_id, trial_number_phase, stimulus_onset_sec, trial_id]
+  split_schemes:
+    odd_even: [odd, even]
+    first_second: [first, second]
+  # Covariates in every marker regression
+  covariates:
+    - response_time_within_participant_z
+    - trial_progression_within_participant_z
+  # Marker = multiplier x coefficient of the predictor
+  measures:
+    direct_theta_gain:
+      predictor: feedback_negative
+      outcome: fcz_theta_pooled_db_within_participant_z
+      multiplier: 1.0
+    signed_PE_coupling:
+      predictor: signed_pe_within_participant_z
+      outcome: fcz_theta_pooled_db_within_participant_z
+      multiplier: 1.0
+    FRN_P3_N2:
+      predictor: feedback_negative
+      outcome: frn_p3_n2_within_participant_z
+      multiplier: 1.0
+    delta:
+      predictor: feedback_negative
+      outcome: delta_within_participant_z
+      multiplier: 1.0
+    RewP:
+      predictor: feedback_negative
+      outcome: rewp_within_participant_z
+      multiplier: -1.0
+  # NoGo minus Go transfer accuracy
+  behavior_measure: behavior
+  # Columns joined from the ERP and delta feature table
+  feature_columns: [frn_p3_n2_within_participant_z, delta_within_participant_z, rewp_within_participant_z]
+  confidence_level: 0.95
+  minimum_valid_fraction: 0.95
+  # |1 + r| at or below this value gives an undefined Spearman-Brown estimate
+  spearman_brown_tolerance: 1.0e-15
+  bootstrap_seed: 2026072103
+  bootstrap_replicates: 9999
+  # Integer type of the resampling indices (changes the random stream)
+  bootstrap_index_dtype: int16
+  # Paired bootstrap difference in Spearman-Brown reliability (first minus second)
+  paired_comparison: [direct_theta_gain, signed_PE_coupling]
+  count_sensitivity:
+    # Generator for series s, count n, draw d: SeedSequence([seed, n, d, code_s])
+    seed: 2026072104
+    draws: 250
+    series:
+      full_cohort: {code: 1, counts: [8, 12, 18]}
+      nested_cohort: {code: 2, counts: [20, 40, 60, 80, 100]}
+    # Valence pools are sampled in this order
+    pool_order: [negative, positive]
+    # Lower, central and upper quantiles of the Spearman-Brown draws
+    summary_probabilities: [0.025, 0.5, 0.975]
+  # Marginal and valence-adjusted coefficient reliability (identifiability sample)
+  conditional:
+    outcome: fcz_theta_pooled_db_within_participant_z
+    valence: feedback_negative
+    signed_pe: signed_pe_within_participant_z
+    # Subsets: both half designs full rank and maximum half condition number at or below each value
+    condition_thresholds: [100, 1000, 10000]
+    # Subsets with every participant use the bootstrap indices above (bootstrap_seed, bootstrap_index_dtype);
+    # each smaller subset re-creates default_rng(bootstrap_seed below)
+    bootstrap_seed: 20261130
+    interval_probabilities: [0.025, 0.975]
+
+# Session-level valence effects and reliability (ds004532)
+external:
+  eog_trim_quantile: 0.90
+  feature: fcz_theta_4_8Hz_200_400ms_pooled_baseline_db_within_session_z
+  trial_keys: [analysis_role, participant_id, session_id, pooled_event_index]
+  confidence_level: 0.95
+  # Sessions with at least this many trials of each valence enter the reliability analyses
+  reliability_minimum_per_valence: 40
+  signflip_seed: 2026073101
+  signflip_replicates: 9999
+  participant_bootstrap_seed: 2026073103
+  participant_bootstrap_replicates: 9999
+  # A new generator with this seed is created for every cohort x split scheme
+  split_half_bootstrap_seed: 2026073102
+  split_half_bootstrap_replicates: 9999
+  spearman_brown_tolerance: 1.0e-8
+  bootstrap_spearman_brown_tolerance: 2.2250738585072014e-308
+  fixed_count:
+    counts: [20, 40, 60]
+    draws: 250
+    # One generator per cohort, used for all counts in order
+    seed: 2026072104
+    valence_order: [positive, negative]
+  # Feature families, contrasts and reliability for the supporting trial features
+  features:
+    reference: fcz_theta
+    columns:
+      fcz_theta: accepted_fcz_theta_z
+      frontocentral_theta: frontocentral_theta_z
+      posterior_theta: posterior_theta_z
+      frontocentral_minus_posterior: frontocentral_minus_posterior_z
+      theta_000_200: fc_theta_early_z
+      theta_200_400: fc_theta_primary_z
+      theta_400_600: fc_theta_late_z
+      delta_200_400: fc_delta_z
+      alpha_200_400: fc_alpha_z
+      beta_200_400: fc_beta_z
+      p3_minus_n2: fcz_frn_p3_n2_z
+    equivalent_columns: {fc_theta_primary_z: fc_theta_band_z}
+    families:
+      spatial: [frontocentral_theta, posterior_theta, frontocentral_minus_posterior]
+      temporal: [theta_000_200, theta_200_400, theta_400_600]
+      spectral: [delta_200_400, theta_200_400, alpha_200_400, beta_200_400]
+      conventional: [p3_minus_n2]
+    # Fixed-effects models of left minus right
+    contrasts:
+      frontocentral_minus_fcz: [frontocentral_theta, fcz_theta]
+      theta_200_400_minus_000_200: [theta_200_400, theta_000_200]
+      theta_200_400_minus_400_600: [theta_200_400, theta_400_600]
+      theta_minus_delta: [theta_200_400, delta_200_400]
+      theta_minus_alpha: [theta_200_400, alpha_200_400]
+      theta_minus_beta: [theta_200_400, beta_200_400]
+    reliability_features:
+      - fcz_theta
+      - frontocentral_theta
+      - posterior_theta
+      - frontocentral_minus_posterior
+      - theta_000_200
+      - theta_200_400
+      - theta_400_600
+      - delta_200_400
+      - alpha_200_400
+      - beta_200_400
+      - p3_minus_n2
+    # Paired reliability difference (first minus second)
+    reliability_comparison: [frontocentral_theta, fcz_theta]
+    # Seed for cohort i is signflip_seed + i
+    signflip_seed: 2026073111
+    signflip_replicates: 9999
+    # One generator, drawn in cohort x split-scheme order; indices shared across features
+    split_half_bootstrap_seed: 2026073112
+    split_half_bootstrap_replicates: 9999
+    interval_probabilities: [0.025, 0.975]
+    spearman_brown_tolerance: 2.2250738585072014e-308
+    minimum_valid_fraction: 0.95
+
+# Design geometry: correlations, variance inflation, condition numbers, residual SDs
+geometry:
+  # Source columns of the analysis table used to build the participant designs
+  columns:
+    valence: feedback_negative
+    symptom: stai_z_complete_cases
+    signed_pe: signed_pe_within_participant_z
+    response_time: response_time_within_participant_z
+    progression: trial_progression_within_participant_z
+    trial_order: trial_number_phase
+  # A coefficient is estimable when ||e - X+ X e|| is at or below this value
+  estimability_tolerance: 1.0e-8
+  # Lower bound on 1 - r^2 in the pooled variance inflation factor
+  vif_floor: 1.0e-12
+  # Observation-noise SD for the standard error of the adjusted PE coefficient
+  pe_noise_sd: 1.25
+  # Participant-level behavioral-fit columns reported with the geometry
+  participant_flags: [practical_alpha_low, practical_alpha_high, pe_practically_low_variance_both, alpha_positive, alpha_negative]
+
+# ds004532 trial tables: outcome columns of the FCz theta table and predictor columns of the behavioural fits
+external_trials:
+  outcome_columns: [fcz_theta_4_8Hz_200_400ms_pooled_baseline_db, fcz_theta_4_8Hz_200_400ms_pooled_baseline_db_within_session_z]
+  predictor_columns: [signed_PE_one_rate, signed_PE_one_rate_within_session_z, signed_PE_dual_rate, signed_PE_dual_rate_within_session_z]
+
+# Regression models: cluster-robust errors, wild-cluster bootstrap, cross-validation
+# Population models of feedback theta in ds004532: valence, signed PE, joint; participant-session fixed effects
+models:
+  other_visit: study2_second_session
+  other_visit_label: study2_cabergoline
+  other_visit_sessions: 25
+  outcome: fcz_theta_4_8Hz_200_400ms_pooled_baseline_db_within_session_z
+  valence: negative_indicator
+  cohorts: [primary_study1_untreated, confirmation_study2_placebo]
+  pe_columns:
+    one_rate: signed_PE_one_rate_within_session_z
+    dual_rate: signed_PE_dual_rate_within_session_z
+  models:
+    valence_only: [valence]
+    signed_PE_only: [pe]
+    joint: [valence, pe]
+  confidence_level: 0.95
+  # Holm adjustment over the two joint-model slopes of this cohort and PE model
+  holm_family: {cohort: primary_study1_untreated, latent_model: one_rate}
+  # Leave-one-session-out prediction
+  cross_validation:
+    # (model A, model B) pairs; comparison k counts cohorts, PE models and pairs in this order
+    comparisons: [[joint, valence_only], [signed_PE_only, valence_only], [joint, signed_PE_only]]
+    replicates: 9999
+    # Bootstrap of comparison k: bootstrap_seed + k; sign flips: bootstrap_seed + signflip_seed_offset + k
+    bootstrap_seed: 20260830700
+    signflip_seed_offset: 1000
+    interval_probabilities: [0.025, 0.975]
+    # Least-squares refits used for prediction must agree with the fixed-effects fits on the full sample
+    full_sample_tolerances: {coefficient: 5.0e-9, rss: 5.0e-6}
+    # Calibrated null of the joint minus valence-only comparison (no PE effect): valence-only fitted values
+    # (pooled slope, or one slope per session) plus residuals shifted circularly within each session;
+    # offsets from default_rng(seed), one generator per null type, consumed in cohort, PE model, replicate order
+    calibrated_null: {fitted: [pooled, session_slope], replicates: 1000, seed: 2026121501}
+
+# Exact-design simulations: noise levels, effect sizes, replications
+identifiability:
+  # One generator: fixed-count designs are drawn first, then noise level x mechanism batches
+  seed: 2026072906
+  replicates: 120
+  noise_levels:
+    low_noise: 0.75
+    moderate_noise: 1.25
+    high_noise: 2.0
+  # Participant effect b_i = base_effect + symptom_slope * S_i + heterogeneity_sd * u_i
+  base_effect: 0.35
+  symptom_slope: 0.275
+  heterogeneity_sd: 0.35
+  # Weights of valence and signed PE in the mixed mechanism
+  mixed_weights: [0.70, 0.70]
+  # Shared-slope mixture compared with the signed-PE weight multiplied by each sign (workflow 33).
+  # Valence is 1 for negative feedback, where signed PE is negative, so +1 makes the two signals
+  # cancel and -1 makes them reinforce.
+  shared_slope_signs: [1, -1]
+  calibration:
+    symptom_correlation: 0.40
+    confidence_level: 0.95
+    seed: 2026121504
+    study1_role: primary_study1_untreated
+  generator_comparison:
+    procedures: [unconstrained_ml, bounded_ml, map, hierarchical]
+    correlations: [0.0, 0.5, -0.5]
+    seed: 2026121503
+    confidence_level: 0.95
+  mechanisms: ["null", valence, signed_pe, unsigned_surprise, within_loss_magnitude, mixed_valence_signed_pe]
+  # Pooled fixed-effects models compared by BIC; ties go to the earlier model
+  models: ["null", valence, signed_pe, joint_valence_signed_pe, unsigned_surprise, within_loss_magnitude]
+  # Participant estimators: [model, coefficient]
+  estimators:
+    "null": ["null", intercept]
+    valence_direct: [valence, valence]
+    signed_pe_only: [signed_pe, signed_pe]
+    valence_adjusted_for_pe: [joint_valence_signed_pe, valence]
+    signed_pe_adjusted_for_valence: [joint_valence_signed_pe, signed_pe]
+    unsigned_surprise: [unsigned_surprise, unsigned_surprise]
+    within_loss_magnitude: [within_loss_magnitude, within_loss_magnitude]
+  true_model:
+    "null": "null"
+    valence: valence
+    signed_pe: signed_pe
+    unsigned_surprise: unsigned_surprise
+    within_loss_magnitude: within_loss_magnitude
+    mixed_valence_signed_pe: joint_valence_signed_pe
+  primary_estimator:
+    "null": "null"
+    valence: valence_adjusted_for_pe
+    signed_pe: signed_pe_adjusted_for_valence
+    unsigned_surprise: unsigned_surprise
+    within_loss_magnitude: within_loss_magnitude
+    mixed_valence_signed_pe: valence_adjusted_for_pe
+  # Lower bound on SSE / n inside the BIC logarithm
+  bic_floor: 1.0e-12
+  spearman_brown_tolerance: 1.0e-12
+  detection_alpha: 0.05
+  minimum_participants: 20
+  # Designs with a fixed number of trials per valence (drawn from the generator before the exact design)
+  fixed_count_designs:
+    draws: 8
+    cohorts:
+      minimum_40: {minimum_per_valence: 40, counts: [20, 40]}
+      minimum_60: {minimum_per_valence: 60, counts: [20, 40, 60]}
+  # Recovery after removing the worst-conditioned designs: mechanism -> [adjusted, marginal] estimator
+  recovery_sensitivity:
+    drops: [0, 1, 2, 3, 5, 7, 8, 10]
+    estimators:
+      valence: [valence_adjusted_for_pe, valence_direct]
+      signed_pe: [signed_pe_adjusted_for_valence, signed_pe_only]
+
+# Residual latent fidelity: controlled grid and behavioral refits
+fidelity:
+  seed: 20261210
+  # Design draws: seed + design_seed_offset + 10 x pair index + count index (shared by every residual fidelity)
+  design_seed_offset: 100
+  participants: 46
+  # (r, g): generating and fitted valence-PE correlations; pair index fixes the design seed
+  pairs:
+    - [-0.965, -0.965]
+    - [-0.8, -0.8]
+    - [-0.5, -0.5]
+    - [0.0, 0.0]
+    - [0.5, 0.5]
+    - [0.8, 0.8]
+    - [0.965, 0.965]
+    - [-0.8, -0.965]
+    - [-0.95, -0.965]
+    - [-0.98, -0.965]
+    - [-0.965, -0.8]
+    - [-0.965, -0.95]
+    - [-0.965, -0.98]
+    - [-0.90, -0.90]
+    - [0.90, 0.90]
+    - [-0.95, -0.95]
+    - [0.95, 0.95]
+  trials_per_valence: [20, 40, 60, 100]
+  residual_fidelity: [1.0, 0.8, 0.5, 0.0, -0.5]
+  # Simulation: one generator per cell, seeded with `seed` in every cell
+  replicates: 750
+  mechanisms: [signed_pe, valence, "null"]
+  noise_levels: [0.75, 1.25, 2.0]
+  base_effect: 0.35
+  symptom_slope: 0.275
+  heterogeneity_sd: 0.35
+  detection_alpha: 0.05
+  criteria:
+    recovery: 0.6
+    target_detection: 0.6
+    competing_detection: 0.2
+  # Numerical checks of every design: direct least squares on Y = 0.23 X + 0.61 Z + E, three draws,
+  # seeded with design seed + seed_offset + participant index
+  verification:
+    seed_offset: 10000
+    coefficients: [0.23, 0.61]
+    draws: 3
+    tolerances:
+      projection: 1.0e-9
+      pseudoinverse: 1.0e-8
+      equal_models: 1.0e-10
+      mapping: 1.0e-9
+      fidelity_column: 1.0e-12
+      perfect_fidelity_recovery: 1.0e-12
+  # Second-level tests compared with statsmodels on a heteroskedastic synthetic case
+  library_check:
+    seed: 7812
+    participants: 31
+  # The same simulation on the Q-learning trajectories (valence, generating PE, refitted PE) of one group
+  trajectory:
+    group: DEP
+    assignments: 10
+    # Covariate assignment i: permutation with seed + assignment_seed_offset + i; simulation with seed + simulation_seed_offset + i
+    assignment_seed_offset: 300
+    simulation_seed_offset: 1000
+    # Direct least-squares check of participant i, seeded with seed + check_seed_offset + i
+    check_seed_offset: 20000
+    # Participant subsets: both raw residual PE SDs above the support threshold; condition number at most each threshold
+    support_threshold: 0.01
+    condition_thresholds: [100, 1000, 10000]
+    tolerances:
+      row_space: 1.0e-8
+      direct_relative: 1.0e-7
+
+# Symptom models: scales, standardization, multiplicity correction
+# Trial-level models of FCz theta with participant fixed effects (dummy columns) and participant-clustered CR1 errors,
+# t tests with clusters - 1 degrees of freedom.
+symptoms:
+  participant: participant_id
+  confidence_level: 0.95
+  # Signed-PE benchmark and direct-valence models; samples from the complete-symptom flag and BDI group of the table
+  benchmark:
+    complete_column: has_complete_symptoms
+    group_column: bdi_group
+    samples:
+      elevated_bdi: elevated_bdi_ge_13
+      low_bdi: low_bdi_le_7
+      all_complete: null
+    controls: [response_time_within_participant_z, trial_progression_within_participant_z]
+    # In fit order; targets map coefficient names to their role
+    models:
+      - id: M1
+        role: signed_pe_benchmark
+        sample: elevated_bdi
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + signed_pe_within_participant_z + signed_pe_within_participant_z:stai_z_complete_cases"
+        targets: {"signed_pe_within_participant_z:stai_z_complete_cases": benchmark_target}
+      - id: M2
+        role: direct_valence
+        sample: elevated_bdi
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases": valence_target}
+      - id: M3
+        role: valence_pe_decomposition
+        sample: elevated_bdi
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_z_complete_cases + positive_pe_within_participant_valence_centered:stai_z_complete_cases + negative_pe_within_participant_valence_centered:stai_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases": valence_target, "positive_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target, "negative_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target}
+      - id: M4
+        role: residualized_stai
+        sample: elevated_bdi
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_resid_bdi_z_complete_cases + positive_pe_within_participant_valence_centered:stai_resid_bdi_z_complete_cases + negative_pe_within_participant_valence_centered:stai_resid_bdi_z_complete_cases"
+        targets: {"feedback_negative:stai_resid_bdi_z_complete_cases": valence_target, "positive_pe_within_participant_valence_centered:stai_resid_bdi_z_complete_cases": magnitude_target, "negative_pe_within_participant_valence_centered:stai_resid_bdi_z_complete_cases": magnitude_target}
+      - id: M5
+        role: low_bdi_direct_valence
+        sample: low_bdi
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases": valence_target}
+      - id: M6
+        role: all_participant_bdi_moderation
+        sample: all_complete
+        outcome: fcz_theta_pooled_db_within_participant_z
+        formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_z_complete_cases + feedback_negative:bdi_z_complete_cases + feedback_negative:stai_z_complete_cases:bdi_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases:bdi_z_complete_cases": moderation_target}
+      - id: M7a
+        role: within_trial_baseline_theta
+        sample: elevated_bdi
+        outcome: fcz_theta_trial_baseline_db_within_participant_z
+        formula: "fcz_theta_trial_baseline_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_z_complete_cases + positive_pe_within_participant_valence_centered:stai_z_complete_cases + negative_pe_within_participant_valence_centered:stai_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases": valence_target, "positive_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target, "negative_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target}
+      - id: M7b
+        role: unbaselined_log_power_theta
+        sample: elevated_bdi
+        outcome: fcz_theta_log_power_db_within_participant_z
+        formula: "fcz_theta_log_power_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_z_complete_cases + positive_pe_within_participant_valence_centered:stai_z_complete_cases + negative_pe_within_participant_valence_centered:stai_z_complete_cases"
+        targets: {"feedback_negative:stai_z_complete_cases": valence_target, "positive_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target, "negative_pe_within_participant_valence_centered:stai_z_complete_cases": magnitude_target}
+  # Symptom context: groups by BDI-II band among participants with both scores, within-group symptom scales
+  context:
+    bdi: bdi_total
+    stai: stai_trait_total
+    groups: {control_max: 7, elevated_min: 13}
+    expected_counts: {CTL: 75, DEP: 46}
+    # STAI centred on the mean of all complete participants, in units of this many points
+    stai_unit: 10.0
+    # Valence and PE-magnitude terms moderated by each symptom scale
+    moderated_terms: [feedback_negative, positive_pe_within_participant_valence_centered, negative_pe_within_participant_valence_centered]
+    # Fitted by least squares with CR1. Formula: outcome ~ terms + (each moderated term x each moderator, moderator-major).
+    # Reported coefficients: the moderated terms, or the listed ones.
+    models:
+      sample_scaled_decomposition:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [stai_z_complete_cases]
+      group_context:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: all
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_per10_centered + feedback_negative:dep_group + feedback_negative:stai_per10_centered:dep_group"
+        report: ["feedback_negative:stai_per10_centered:dep_group"]
+      joint_direct:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_dep_z + feedback_negative:bdi_dep_z"
+        report: ["feedback_negative:stai_dep_z", "feedback_negative:bdi_dep_z"]
+      stai_decomposition:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [stai_dep_z]
+      bdi_decomposition:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [bdi_dep_z]
+      joint_decomposition:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [stai_dep_z, bdi_dep_z]
+      residualized_stai_decomposition:
+        outcome: fcz_theta_pooled_db_within_participant_z
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [stai_resid_BDI_dep_z]
+      raw_db_decomposition:
+        outcome: fcz_theta_pooled_db
+        sample: DEP
+        terms: "C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered"
+        moderators: [stai_z_complete_cases]
+    # Group-context slope comparison: STAI slope per unit in each group
+    group_difference_term: "feedback_negative:stai_per10_centered:dep_group"
+    control_slope_term: "feedback_negative:stai_per10_centered"
+    # Holm adjustment over the moderated terms of this model
+    holm_model: joint_decomposition
+    # Restricted wild-cluster bootstrap-t; each run lists (model, term, seed)
+    # Reported STAI by valence test: joint_decomposition, choice weights, seed 919001, 9999 draws.
+    wild_bootstrap:
+      replicates: 9999
+      batch: 128
+      runs:
+        - name: least_squares_integer_weights
+          fit: least_squares
+          weights: integers
+          targets:
+            - [joint_decomposition, "feedback_negative:stai_dep_z", 2026083001]
+            - [joint_decomposition, "positive_pe_within_participant_valence_centered:bdi_dep_z", 2026083002]
+            - [raw_db_decomposition, "feedback_negative:stai_z_complete_cases", 2026083003]
+        - name: statsmodels_choice_weights
+          fit: statsmodels
+          weights: choice
+          targets:
+            - [joint_decomposition, "feedback_negative:stai_dep_z", 919001]
+            - [joint_decomposition, "positive_pe_within_participant_valence_centered:bdi_dep_z", 919002]
+            - [raw_db_decomposition, "feedback_negative:stai_z_complete_cases", 919003]
+    # Coefficients refitted by statsmodels, and refitted with each participant left out
+    statsmodels_targets:
+      - [group_context, "feedback_negative:stai_per10_centered:dep_group"]
+      - [joint_decomposition, "feedback_negative:stai_dep_z"]
+      - [joint_decomposition, "positive_pe_within_participant_valence_centered:bdi_dep_z"]
+      - [bdi_decomposition, "positive_pe_within_participant_valence_centered:bdi_dep_z"]
+      - [raw_db_decomposition, "feedback_negative:stai_z_complete_cases"]
+    leave_one_out_targets:
+      - [joint_decomposition, "feedback_negative:stai_dep_z"]
+      - [joint_decomposition, "positive_pe_within_participant_valence_centered:bdi_dep_z"]
+
+# Symptom moderation in learning-model coordinates (ds003474, elevated-BDI group): chosen value and PE magnitude
+# from each fitted Q-learning model, STAI and BDI standardized within the group
+latent_symptom_models:
+  participant: participant_id
+  trial_keys: [participant_id, trial_number_phase]
+  valence: feedback_negative
+  # Learning models, in fit order (values of the latent table's 'model' column)
+  latent_models: [separate_rate, one_rate]
+  sample: {bdi: bdi_total, stai: stai_trait_total, elevated_min: 13}
+  moderators: [stai_dep_z, bdi_dep_z]
+  pe_identity_tolerance: 1.0e-10
+  confidence_level: 0.95
+  # Fitted for each learning model; every symptom interaction is reported
+  models:
+    chosen_value: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + q_chosen_participant_centered + feedback_negative:q_chosen_participant_centered + feedback_negative:stai_dep_z + q_chosen_participant_centered:stai_dep_z + feedback_negative:q_chosen_participant_centered:stai_dep_z + feedback_negative:bdi_dep_z + q_chosen_participant_centered:bdi_dep_z + feedback_negative:q_chosen_participant_centered:bdi_dep_z"
+    pe_magnitude: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_magnitude_centered + negative_pe_magnitude_centered + feedback_negative:stai_dep_z + positive_pe_magnitude_centered:stai_dep_z + negative_pe_magnitude_centered:stai_dep_z + feedback_negative:bdi_dep_z + positive_pe_magnitude_centered:bdi_dep_z + negative_pe_magnitude_centered:bdi_dep_z"
+    chosen_value_without_rt_progression: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + feedback_negative + q_chosen_participant_centered + feedback_negative:q_chosen_participant_centered + feedback_negative:stai_dep_z + q_chosen_participant_centered:stai_dep_z + feedback_negative:q_chosen_participant_centered:stai_dep_z + feedback_negative:bdi_dep_z + q_chosen_participant_centered:bdi_dep_z + feedback_negative:q_chosen_participant_centered:bdi_dep_z"
+    chosen_value_raw_db: "fcz_theta_pooled_db ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + q_chosen_participant_centered + feedback_negative:q_chosen_participant_centered + feedback_negative:stai_dep_z + q_chosen_participant_centered:stai_dep_z + feedback_negative:q_chosen_participant_centered:stai_dep_z + feedback_negative:bdi_dep_z + q_chosen_participant_centered:bdi_dep_z + feedback_negative:q_chosen_participant_centered:bdi_dep_z"
+  # Restricted wild-cluster bootstrap-t (regression.restricted_wild_cluster_t);
+  # seed = seed_base + model_stride x learning-model index + target index
+  wild_bootstrap:
+    replicates: 9999
+    batch: 128
+    weights: choice
+    seed_base: 20260830600
+    model_stride: 10
+    targets:
+      - [chosen_value, "feedback_negative:stai_dep_z"]
+      - [chosen_value, "q_chosen_participant_centered:bdi_dep_z"]
+  leave_one_out_targets:
+    - [chosen_value, "feedback_negative:stai_dep_z"]
+    - [chosen_value, "q_chosen_participant_centered:bdi_dep_z"]
+
+# ds003474 elevated-BDI group: the symptom models refitted to the P3-minus-N2 and delta outcomes,
+# with FCz theta refitted alongside as the reference
+outcome_comparators:
+  participant: participant_id
+  trial_keys: [participant_id, trial_number_phase]
+  valence: feedback_negative
+  latent_models: [separate_rate, one_rate]
+  sample: {bdi: bdi_total, stai: stai_trait_total, elevated_min: 13}
+  moderators: [stai_dep_z, bdi_dep_z]
+  pe_identity_tolerance: 1.0e-10
+  confidence_level: 0.95
+  # New outcome column: column of the conventional-feature table (within-participant z, used as stored)
+  outcomes:
+    p3n2_outcome_z: frn_p3_n2_within_participant_z
+    delta_outcome_z: delta_within_participant_z
+  reference_outcome: fcz_theta_pooled_db_within_participant_z
+  direct_model: "{outcome} ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_dep_z + feedback_negative:bdi_dep_z"
+  chosen_value_model: "{outcome} ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + q_chosen_participant_centered + feedback_negative:q_chosen_participant_centered + feedback_negative:stai_dep_z + q_chosen_participant_centered:stai_dep_z + feedback_negative:q_chosen_participant_centered:stai_dep_z + feedback_negative:bdi_dep_z + q_chosen_participant_centered:bdi_dep_z + feedback_negative:q_chosen_participant_centered:bdi_dep_z"
+  # Restricted wild-cluster bootstrap-t; seed = seed_base + fit offset + target index, where the fit offset is
+  # reference_offset (reference direct fit), comparison_offset (comparison direct fit) or
+  # chosen_value_offset + model_stride x learning-model index
+  wild_bootstrap:
+    replicates: 9999
+    batch: 128
+    weights: choice
+    reference_offset: 0
+    comparison_offset: 100
+    chosen_value_offset: 200
+    model_stride: 10
+  comparisons:
+    p3n2:
+      outcome: p3n2_outcome_z
+      seed_base: 20260830900
+      direct_wild_targets: ["feedback_negative:stai_dep_z", "feedback_negative:bdi_dep_z"]
+      chosen_value_wild_targets: ["feedback_negative:stai_dep_z", "q_chosen_participant_centered:bdi_dep_z"]
+    delta:
+      outcome: delta_outcome_z
+      seed_base: 20260831100
+      direct_wild_targets: ["feedback_negative:stai_dep_z", "feedback_negative:bdi_dep_z"]
+      chosen_value_wild_targets: ["feedback_negative:stai_dep_z", "q_chosen_participant_centered:bdi_dep_z", "q_chosen_participant_centered:stai_dep_z"]
+
+# ds003474 elevated-BDI group: STAI x valence (signed-PE branches, STAI z over the complete-symptom sample)
+# with valence additionally interacted with participant-level controls, and the STAI slope within each valence
+participant_controls:
+  participant: participant_id
+  valence: feedback_negative
+  sample: {bdi: bdi_total, elevated_min: 13}
+  outcome: fcz_theta_pooled_db_within_participant_z
+  stai: stai_z_complete_cases
+  reinforcement_probability: chosen_reinforcement_probability
+  # column of the behavioural summary table: proportion of learning trials on which the better option was chosen
+  training_accuracy: train_accuracy
+  confidence_level: 0.95
+  base_model: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_z_complete_cases + positive_pe_within_participant_valence_centered:stai_z_complete_cases + negative_pe_within_participant_valence_centered:stai_z_complete_cases"
+  target: "feedback_negative:stai_z_complete_cases"
+  # Each model adds feedback_negative x control for every listed control (z over participants, ddof 1);
+  # the first model is the base model, from which differences are reported
+  models:
+    no_controls: {controls: [], wild_seed: null}
+    eeg_trial_count: {controls: [eeg_trial_count_z], wild_seed: 2026072003}
+    negative_feedback_count: {controls: [negative_feedback_count_z], wild_seed: 2026072004}
+    positive_feedback_count: {controls: [positive_feedback_count_z], wild_seed: 2026072005}
+    training_accuracy: {controls: [training_accuracy_z], wild_seed: 2026072006}
+    chosen_reinforcement_probability: {controls: [mean_chosen_reinforcement_probability_z], wild_seed: 2026072007}
+    all_controls: {controls: [eeg_trial_count_z, negative_feedback_fraction_z, training_accuracy_z, mean_chosen_reinforcement_probability_z], wild_seed: 2026072008}
+  # Restricted wild-cluster bootstrap-t; one (replicates x participants) weight draw per model, evaluated in blocks of batch
+  wild_bootstrap: {replicates: 9999, batch: 128, weights: choice, layout: replicate_major}
+  # Participant x valence means, regressed on STAI separately for each valence (HC3; pairs bootstrap; Holm over the two)
+  condition_slopes:
+    means:
+      condition_mean_theta_z: fcz_theta_pooled_db_within_participant_z
+      condition_mean_response_time_z: response_time_within_participant_z
+      condition_mean_trial_progression_z: trial_progression_within_participant_z
+    formula: "condition_mean_theta_z ~ stai_z_complete_cases + condition_mean_response_time_z + condition_mean_trial_progression_z"
+    target: stai_z_complete_cases
+    replicates: 9999
+    # bootstrap seed per feedback_negative value
+    seeds: {0: 2026072001, 1: 2026072002}
+
+# ds003474 elevated-BDI group: theta and P3-minus-N2 participant gains and their rank associations
+gain_covariation:
+  participant: participant_id
+  trial_keys: [participant_id, trial_number_phase]
+  valence: feedback_negative
+  sample: {bdi: bdi_total, stai: stai_trait_total, elevated_min: 13}
+  # gain = valence coefficient of y ~ 1 + valence + covariates within each participant
+  covariates: [response_time_within_participant_z, trial_progression_within_participant_z]
+  # conventional outcome attached from the ERP feature table (column used as stored)
+  outcomes: {p3n2_outcome_z: frn_p3_n2_within_participant_z}
+  gains:
+    theta_gain: fcz_theta_pooled_db_within_participant_z
+    p3n2_gain: p3n2_outcome_z
+  # participant scores carried into the gain table (z over the complete-symptom sample)
+  symptoms: {stai_z: stai_z_complete_cases, bdi_z: bdi_z_complete_cases}
+  permutations: 9999
+  bootstraps: 9999
+  confidence_level: 0.95
+  # Spearman (no control) or partial Spearman; one generator per test, permutations then bootstraps
+  tests:
+    theta_vs_p3n2_gain: {x: theta_gain, y: p3n2_gain, control: null, seed: 2026072904}
+    stai_vs_theta_gain_given_p3n2_gain: {x: stai_z, y: theta_gain, control: p3n2_gain, seed: 2026072905}
+    stai_vs_p3n2_gain_given_theta_gain: {x: stai_z, y: p3n2_gain, control: theta_gain, seed: 2026072906}
+
+# ds003474 elevated-BDI group: spatial, temporal and spectral profile of the BDI-adjusted STAI x valence association
+symptom_feature_profile:
+  participant: participant_id
+  trial_keys: [participant_id, trial_number_phase]
+  valence: feedback_negative
+  sample: {bdi: bdi_total, stai: stai_trait_total, elevated_min: 13}
+  covariates: [response_time_within_participant_z, trial_progression_within_participant_z]
+  # symptom label: valence moderator (STAI and BDI z within the elevated-BDI group)
+  moderators: {STAI: stai_dep_z, BDI: bdi_dep_z}
+  confidence_level: 0.95
+  reference_outcome: fcz_theta_pooled_db_within_participant_z
+  profile:
+    reference_feature: fcz_theta_200_400
+    reference_domain: spatial
+    # time-frequency table columns (dB), standardized within participant
+    features:
+      frontocentral_theta_200_400: fc_theta__primary_200_400
+      frontocentral_theta_0_200: fc_theta__early_000_200
+      frontocentral_theta_400_600: fc_theta__late_400_600
+      frontocentral_delta_200_400: fc_band__delta_1_4
+      frontocentral_alpha_200_400: fc_band__alpha_8_12
+      frontocentral_beta_200_400: fc_band__beta_13_20
+    channel_prefix: theta_topography__
+    posterior_channels: [P3, P4, P7, P8, PO3, PO4, O1, O2]
+    posterior_feature: posterior_theta_200_400
+    domains:
+      frontocentral_theta_200_400: spatial
+      posterior_theta_200_400: spatial
+      frontocentral_theta_0_200: temporal
+      frontocentral_theta_400_600: temporal
+      frontocentral_delta_200_400: spectral
+      frontocentral_alpha_200_400: spectral
+      frontocentral_beta_200_400: spectral
+    # contrast: [minuend, subtrahend, domain]; outcome = difference of the two standardized outcomes
+    contrasts:
+      frontocentral_minus_fcz_theta: [frontocentral_theta_200_400, fcz_theta_200_400, spatial]
+      frontocentral_minus_posterior_theta: [frontocentral_theta_200_400, posterior_theta_200_400, spatial]
+      theta_200_400_minus_0_200: [frontocentral_theta_200_400, frontocentral_theta_0_200, temporal]
+      theta_200_400_minus_400_600: [frontocentral_theta_200_400, frontocentral_theta_400_600, temporal]
+      theta_minus_delta: [frontocentral_theta_200_400, frontocentral_delta_200_400, spectral]
+      theta_minus_alpha: [frontocentral_theta_200_400, frontocentral_alpha_200_400, spectral]
+      theta_minus_beta: [frontocentral_theta_200_400, frontocentral_beta_200_400, spectral]
+  topography:
+    channels: [FP1, FPZ, FP2, AF3, AF4, F7, F5, F3, F1, FZ, F2, F4, F6, F8, FT7, FC5, FC3, FC1, FCZ, FC2, FC4, FC6, FT8, T7, C5, C3, C1, CZ, C2, C4, C6, T8, TP7, CP5, CP3, CP1, CPZ, CP2, CP4, CP6, TP8, P7, P5, P3, P1, PZ, P2, P4, P6, P8, PO7, PO5, PO3, POZ, PO4, PO6, PO8, O1, OZ, O2]
+    frontocentral_channels: [FZ, FCZ, CZ, FC1, FC2, C1, C2]
+    # deletion refits: channels outside the frontocentral and posterior sets with q < q_threshold, plus the
+    # `top` largest |estimate| among them
+    influence:
+      symptom: STAI
+      q_threshold: 0.05
+      top: 5
+      formula: "channel_outcome ~ C(participant_id) + response_time_within_participant_z + trial_progression_within_participant_z + feedback_negative + feedback_negative:stai_dep_z + feedback_negative:bdi_dep_z"
+      term: "feedback_negative:stai_dep_z"
+    bad_channel_flags: [bad_channel, is_bad_channel, is_bad_standard, is_bad_extreme_frontopolar]
+    montage: standard_1005
+    neighbours: 4
+  sensitivity_outcomes:
+    within_trial_baseline: fcz_theta_trial_baseline_db_within_participant_z
+  conventional_outcomes: {p3n2_outcome_z: frn_p3_n2_within_participant_z, delta_outcome_z: delta_within_participant_z}
+  conventional_contrasts:
+    fcz_theta_minus_p3n2: [fcz_theta_pooled_db_within_participant_z, p3n2_outcome_z]
+    fcz_theta_minus_delta: [fcz_theta_pooled_db_within_participant_z, delta_outcome_z]
+  decomposition:
+    formula: "fcz_theta_pooled_db_within_participant_z ~ C(participant_id) + feedback_negative + positive_pe_within_participant_valence_centered + negative_pe_within_participant_valence_centered + feedback_negative:stai_dep_z + positive_pe_within_participant_valence_centered:stai_dep_z + negative_pe_within_participant_valence_centered:stai_dep_z + feedback_negative:bdi_dep_z + positive_pe_within_participant_valence_centered:bdi_dep_z + negative_pe_within_participant_valence_centered:bdi_dep_z"
+    terms: ["feedback_negative:stai_dep_z", "positive_pe_within_participant_valence_centered:stai_dep_z", "negative_pe_within_participant_valence_centered:stai_dep_z", "feedback_negative:bdi_dep_z", "positive_pe_within_participant_valence_centered:bdi_dep_z", "negative_pe_within_participant_valence_centered:bdi_dep_z"]
+  gains:
+    scores: [stai_trait_total, bdi_total, stai_dep_z, bdi_dep_z]
+    outcomes:
+      theta_gain: fcz_theta_pooled_db_within_participant_z
+      theta_gain_db: fcz_theta_pooled_db
+  # partial Spearman (ranks residualized on the control ranks); permutation and bootstrap streams shared by the tests in order
+  associations:
+    permutation_seed: 20260842
+    bootstrap_seed: 20260843
+    permutations: 9999
+    bootstraps: 9999
+    minimum_valid_fraction: 0.95
+    tests:
+      stai_vs_theta_gain_given_bdi: {x: stai_trait_total, y: theta_gain, controls: [bdi_total]}
+      bdi_vs_theta_gain_given_stai: {x: bdi_total, y: theta_gain, controls: [stai_trait_total]}
+      stai_vs_theta_gain_db_given_bdi: {x: stai_trait_total, y: theta_gain_db, controls: [bdi_total]}
+      stai_vs_theta_gain_db: {x: stai_trait_total, y: theta_gain_db, controls: []}
+      stai_vs_theta_gain: {x: stai_trait_total, y: theta_gain, controls: []}
+
+# ds003474 elevated-BDI group: participant-level associations among symptoms, theta gain and transfer-phase behaviour
+symptom_behavior:
+  participant: participant_id
+  valence: feedback_negative
+  sample: {bdi: bdi_total, stai: stai_trait_total, elevated_min: 13}
+  # theta gain = valence coefficient of y ~ 1 + valence + covariates within each participant
+  gain_outcome: fcz_theta_pooled_db_within_participant_z
+  covariates: [response_time_within_participant_z, trial_progression_within_participant_z]
+  # participant scores carried from the trial table (z over the complete-symptom sample; STAI residualized on BDI)
+  scores: [stai_z_complete_cases, bdi_z_complete_cases, stai_resid_bdi_z_complete_cases]
+  # transfer-phase accuracies under two scorings of the test windows: first response in every window with a
+  # response, or windows with both left and right responses excluded; variable name = <measure>_<scoring>
+  behavior:
+    first_response: {nogo_minus_go: nogo_minus_go_first_response, nogo_accuracy: nogo_accuracy_first_response, go_accuracy: go_accuracy_first_response}
+    single_response: {nogo_minus_go: nogo_minus_go_single_response, nogo_accuracy: nogo_accuracy_single_response, go_accuracy: go_accuracy_single_response}
+  permutations: 9999
+  bootstraps: 9999
+  confidence_level: 0.95
+  # test k of a family: generators SeedSequence([seed, k]); Holm within each family; a family with seeds_from
+  # repeats that family's tests under the other scoring with its seeds and ordinals
+  omit_equivalent_scoring_families: true
+  association_families:
+    symptom_theta:
+      permutation_seed: 2026072011
+      bootstrap_seed: 2026072012
+      tests:
+        stai_vs_theta_gain: [stai_z_complete_cases, theta_gain]
+        bdi_vs_theta_gain: [bdi_z_complete_cases, theta_gain]
+        stai_given_bdi_vs_theta_gain: [stai_resid_bdi_z_complete_cases, theta_gain]
+    symptom_behavior:
+      permutation_seed: 2026072013
+      bootstrap_seed: 2026072014
+      tests:
+        stai_vs_nogo_minus_go: [stai_z_complete_cases, nogo_minus_go_first_response]
+        stai_vs_nogo_accuracy: [stai_z_complete_cases, nogo_accuracy_first_response]
+        stai_vs_go_accuracy: [stai_z_complete_cases, go_accuracy_first_response]
+        bdi_vs_nogo_minus_go: [bdi_z_complete_cases, nogo_minus_go_first_response]
+        bdi_vs_nogo_accuracy: [bdi_z_complete_cases, nogo_accuracy_first_response]
+        bdi_vs_go_accuracy: [bdi_z_complete_cases, go_accuracy_first_response]
+    theta_behavior:
+      permutation_seed: 2026072015
+      bootstrap_seed: 2026072016
+      tests:
+        theta_gain_vs_nogo_minus_go: [theta_gain, nogo_minus_go_first_response]
+        theta_gain_vs_nogo_accuracy: [theta_gain, nogo_accuracy_first_response]
+        theta_gain_vs_go_accuracy: [theta_gain, go_accuracy_first_response]
+    symptom_behavior_single_response:
+      seeds_from: symptom_behavior
+      tests:
+        stai_vs_nogo_minus_go_single_response: [stai_z_complete_cases, nogo_minus_go_single_response]
+        stai_vs_nogo_accuracy_single_response: [stai_z_complete_cases, nogo_accuracy_single_response]
+        stai_vs_go_accuracy_single_response: [stai_z_complete_cases, go_accuracy_single_response]
+        bdi_vs_nogo_minus_go_single_response: [bdi_z_complete_cases, nogo_minus_go_single_response]
+        bdi_vs_nogo_accuracy_single_response: [bdi_z_complete_cases, nogo_accuracy_single_response]
+        bdi_vs_go_accuracy_single_response: [bdi_z_complete_cases, go_accuracy_single_response]
+    theta_behavior_single_response:
+      seeds_from: theta_behavior
+      tests:
+        theta_gain_vs_nogo_minus_go_single_response: [theta_gain, nogo_minus_go_single_response]
+        theta_gain_vs_nogo_accuracy_single_response: [theta_gain, nogo_accuracy_single_response]
+        theta_gain_vs_go_accuracy_single_response: [theta_gain, go_accuracy_single_response]
+  # descriptive mediation of the symptom-behaviour association through the theta gain
+  mediation:
+    bootstrap_seed: 2026072017
+    tests:
+      stai_theta_gain_nogo_minus_go: {exposure: stai_z_complete_cases, mediator: theta_gain, outcome: nogo_minus_go_first_response}
+      stai_given_bdi_theta_gain_nogo_minus_go: {exposure: stai_resid_bdi_z_complete_cases, mediator: theta_gain, outcome: nogo_minus_go_first_response}
+
+# ds004532: bounded Q-learning fits per session, valence-PE geometry of the retained EEG trials,
+# and recovery simulations on the observed predictor design
+external_behavior:
+  symbols: [A, B, C, D, E, F]
+  initial_value: 0.5
+  # Outcome 1 after positive and 0 after negative feedback; P(left) = logistic(beta (Q_left - Q_right))
+  # Fitting procedure, starts and seed: choice_fit.datasets.ds004532
+  fit:
+    # A parameter is flagged near a bound within this fraction of the procedure's bound range
+    near_bound_fraction: 0.01
+  # Retained EEG trials are matched to the reconstructed trials on (participant, session, feedback onset rounded to 6 decimals)
+  onset_decimals: 6
+  pe_columns: {one_rate: signed_PE_one_rate, dual_rate: signed_PE_dual_rate}
+  # VIF classes: severe >= 10, high >= 5, moderate >= 2.5, otherwise low
+  vif_classes: {severe: 10.0, high: 5.0, moderate: 2.5}
+  recovery:
+    # Design: within-session-centred valence indicator and one-rate signed PE, each scaled to unit SD (ddof 0) per cohort
+    pe_model: one_rate
+    confidence_level: 0.95
+    population:
+      seed: 2026073105
+      replicates: 1000
+      # Generating coefficients (valence, PE); outcome = X b + session intercept ~ N(0, 1) + noise ~ N(0, 1)
+      scenarios:
+        valence_only: [0.50, 0.0]
+        signed_PE_only: [0.0, 0.50]
+        joint_equal: [0.50, 0.50]
+      correct_model: {valence_only: valence_only, signed_PE_only: signed_PE_only, joint_equal: joint}
+    participant:
+      seed: 2026073106
+      replicates: 500
+      # Session slopes ~ N(0, slope_sd), centred across sessions; outcome = slope x predictor + noise ~ N(0, 1)
+      slope_sd: 0.50
+      recovery_threshold: 0.5
+
+# ds004532 Study 1: BIS total versus the FCz theta session contrast, adjusted for BDI total
+external_traits:
+  cohort: primary_study1_untreated
+  trait_column: BIS
+  covariate_column: BDI
+  outcome: fcz_theta_4_8Hz_200_400ms_pooled_baseline_db_within_session_z
+  # Partial Spearman correlation: Pearson correlation of the trait and outcome ranks after
+  # least-squares adjustment of each for the covariate ranks
+  permutation: {seed: 2026073107, replicates: 9999}
+  bootstrap: {seed: 2026073108, replicates: 9999}
+  confidence_level: 0.95
+  minimum_valid_bootstrap_fraction: 0.95
+  significance_level: 0.05
+
+# Figures: sizes, fonts, colors
+figures: {}
+
+# Horizontal jitter for session-level points in the measurement figures
+figure_jitter: {measurement: 76, external_features: 20261204}
+
+refit_repetitions:
+  count: 20
+  seed: 2026121501
+  overall_min: 0.93
+  residual_max: 0.5
+  noise: moderate_noise
+
+diagnostic_prediction:
+  procedures: [unconstrained_ml, bounded_ml, map, hierarchical]
+  noise: moderate_noise
+  replicates: 9999
+  seed: 2026121502
+  threshold: 0.10
+  penalty: 1.0
+  interval: [0.025, 0.975]
+  batch: 20
+  extreme_condition: 1000
+
+punishment_coupling:
+  code_baseline_s: [-0.3, -0.2]
+  paper_baseline_s: [-0.2, 0.0]
+  complete_window_ms: [-500, 1000]
+  sample_ms: [276, 376, 2]
+  minimum_trials: [3, 20]
+  bootstrap_seed: 2026121601
+  permutation_seed: 2026121602
+  draws: 9999
+  confidence: 0.95
+  fit_seed: 2026121603
+  source_group_cut: 8
+  fit: {likelihood: logistic, successful_tolerance: null, n_generated_starts: 10}
+  partial_minimum: 4
+  support_sd: [1.0e-6, 1.0e-12]
+  theta_indices: [19, 27]  # one-based inclusive
+  wavelet_half_s: 2.0
+  recovery:
+    seed: 2026121604
+    exact_draws: 1000
+    per_trajectory: 50
+    profiles: [sustained, biphasic]
+    noise_sd_multipliers: [1, 2]
+    symptom_correlations: [0., 0.4]
+    confidence: 0.95
+    psd_tolerance: 1.0e-10
+    batch: 10
+
+# Behavioural parameter recovery across generating and refitting methods (workflow 34): each cohort's bounded-ML,
+# MAP and hierarchical fits generate choices on the observed offered pairs; every simulated dataset is refitted
+# with all three methods. Hierarchical generators use one prior per cohort (ds003474: all 122 participants).
+method_recovery:
+  seed: 20261214
+  datasets: 20
+  bootstrap_draws: 1000
+  reward_probabilities: [0.80, 0.20, 0.70, 0.30, 0.60, 0.40]

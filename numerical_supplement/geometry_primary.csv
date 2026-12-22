@@ -1,0 +1,5 @@
+fitting_method,n_participants,n_trials,predictor_correlation,joint_vif,joint_condition_number,joint_participant_estimable_fraction_valence,joint_participant_estimable_fraction_signed_pe,joint_rank_deficient_participant_count
+unconstrained_ml,46,11025,-0.9637849651062242,14.061030856990367,7.363808931640368,1.0,1.0,0
+bounded_ml,46,11025,-0.962183236455675,13.476467889999363,7.203235298168579,1.0,1.0,0
+map,46,11025,-0.9572910551166887,11.96260454502121,6.769682248358309,1.0,1.0,0
+hierarchical,46,11025,-0.9561321834591949,11.653483968348448,6.677687479945876,1.0,1.0,0

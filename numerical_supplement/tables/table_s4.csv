@@ -1,0 +1,6 @@
+level,valence_marginal,valence_joint,pe_marginal,pe_joint
+Low noise,0.926/0.976,0.647/0.624,0.926/0.976,0.636/0.621
+Moderate noise,0.948/0.958,0.532/0.534,0.947/0.953,0.556/0.563
+High noise,0.925/0.914,0.419/0.412,0.920/0.910,0.415/0.412
+Elevated-BDI calibration,0.897/0.887,0.385/0.398,0.897/0.890,0.373/0.390
+Study 1 calibration,0.881/0.872,0.361/0.373,0.881/0.876,0.346/0.361

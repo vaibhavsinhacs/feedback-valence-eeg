@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fbeeg"
+version = "1.0.0"
+description = "Reliability and computational identifiability of feedback-related EEG in probabilistic learning"
+readme = "README.md"
+requires-python = ">=3.11"
+# Exact versions are pinned in environment.yml; the list below names the direct dependencies.
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "statsmodels",
+    "patsy",
+    "mne",
+    "pymatreader",
+    "eeglabio",
+    "h5py",
+    "scikit-learn",
+    "pyarrow",
+    "matplotlib",
+    "openpyxl",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

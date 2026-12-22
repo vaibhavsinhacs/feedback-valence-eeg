@@ -1,0 +1,4 @@
+sample,n,sd,odd_even_pearson_ci,odd_even_spearman,first_second_pearson_ci,first_second_spearman
+Full EEG,122,0.338,"0.779 [0.668, 0.863]",0.820,"0.694 [0.554, 0.795]",0.749
+Low BDI,75,0.328,"0.798 [0.703, 0.878]",0.837,"0.749 [0.573, 0.858]",0.775
+Elevated BDI,46,0.355,"0.755 [0.480, 0.904]",0.780,"0.645 [0.424, 0.788]",0.696

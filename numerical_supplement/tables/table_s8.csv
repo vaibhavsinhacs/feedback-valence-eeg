@@ -1,0 +1,5 @@
+row,expected_pearson,expected_spearman,slope_pearson,slope_spearman
+Hierarchical exact,0.625 (0.003),0.585 (0.004),0.555 (0.004),0.551 (0.004)
+Source-style ML exact,0.639 (0.004),0.543 (0.004),0.468 (0.004),0.452 (0.004)
+Paired oracle,0.640 (0.003),0.601 (0.003),0.577 (0.003),0.572 (0.002)
+Paired refit,0.622 (0.003),0.584 (0.003),0.561 (0.003),0.557 (0.003)

@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "feedback-valence-eeg: code for Reliability and Computational Identifiability in Model-Based EEG Analysis"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/vaibhavsinhacs/feedback-valence-eeg"
+authors:
+  - family-names: Sinha
+    given-names: Vaibhav
+    affiliation: University of Cincinnati
+  - family-names: Ravindra
+    given-names: Vikram
+    affiliation: University of Cincinnati
+keywords:
+  - EEG
+  - reinforcement learning
+  - prediction error
+  - reliability
+  - identifiability
+references:
+  - type: article
+    title: "Feedback Valence, Prediction Error, and the Limits of Computational Attribution in Symptom-Related EEG"
+    authors:
+      - family-names: Sinha
+        given-names: Vaibhav
+      - family-names: Ravindra
+        given-names: Vikram
+    year: 2026
+    journal: bioRxiv
+    doi: 10.64898/2026.11.04.762513

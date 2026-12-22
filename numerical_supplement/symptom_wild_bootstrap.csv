@@ -1,0 +1,7 @@
+run,model,term,seed,weights,replicates,observed_estimate,observed_cr1_se,observed_t,wild_p,bootstrap_t_ci_lower,bootstrap_t_ci_upper
+least_squares_integer_weights,joint_decomposition,feedback_negative:stai_dep_z,2026083001,integers,9999,0.12460540093751464,0.0440076840461447,2.831446453916057,0.0219,0.021646432766565124,0.2273110710277902
+least_squares_integer_weights,joint_decomposition,positive_pe_within_participant_valence_centered:bdi_dep_z,2026083002,integers,9999,-0.30316796882192354,0.07661677474659583,-3.9569398454141225,0.009,-0.5151506722464095,-0.08920793153117251
+least_squares_integer_weights,raw_db_decomposition,feedback_negative:stai_z_complete_cases,2026083003,integers,9999,1.2892479643011743,0.3629731359822259,3.5519101456706874,0.0043,0.4852635090252636,2.072981808361324
+statsmodels_choice_weights,joint_decomposition,feedback_negative:stai_dep_z,919001,choice,9999,0.12460540093751454,0.044007684046144385,2.831446453916075,0.0191,0.023561963421680973,0.22561097574062544
+statsmodels_choice_weights,joint_decomposition,positive_pe_within_participant_valence_centered:bdi_dep_z,919002,choice,9999,-0.30316796882192343,0.07661677474659506,-3.9569398454141607,0.0105,-0.5198148575836835,-0.09010545537008954
+statsmodels_choice_weights,raw_db_decomposition,feedback_negative:stai_z_complete_cases,919003,choice,9999,1.2892479643011763,0.3629731359822115,3.551910145670834,0.0049,0.491275147162913,2.092843569006668

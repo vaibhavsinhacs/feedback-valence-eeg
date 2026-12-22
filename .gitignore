@@ -1,0 +1,55 @@
+# Local paths to datasets and outputs (copy config/paths.example.yaml)
+config/paths.yaml
+
+# Analysis outputs. The group-level numerical supplement is the only
+# results table kept in the repository (exception below).
+results/
+derived/
+epochs/
+cache/
+*.log
+
+# Data never enters the repository
+data/
+*.set
+*.fdt
+*.edf
+*.bdf
+*.vhdr
+*.vmrk
+*.eeg
+*.fif
+*.mat
+*.npy
+*.npz
+*.parquet
+*.pkl
+*.h5
+*.hdf5
+*.feather
+*.zip
+*.tar.gz
+# Derived or participant-level tables anywhere in the tree
+*.csv
+*.tsv
+!numerical_supplement/*.csv
+!numerical_supplement/tables/*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+
+# Operating system and editors
+.DS_Store
+.vscode/
+.idea/

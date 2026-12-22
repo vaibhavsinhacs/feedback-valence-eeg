@@ -1,0 +1,3 @@
+model,term,n_refits,min_estimate,max_estimate,mean_estimate,sd_estimate,n_positive,n_negative
+joint_decomposition,feedback_negative:stai_dep_z,46,0.10966445198569313,0.14453578428574612,0.1245216308886627,0.007168186235954983,46,0
+joint_decomposition,positive_pe_within_participant_valence_centered:bdi_dep_z,46,-0.32563665809646464,-0.23906764459474728,-0.30271186872150396,0.013865158718460543,0,46
